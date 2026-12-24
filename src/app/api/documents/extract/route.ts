@@ -3,6 +3,7 @@ import { extractText, getDocumentProxy } from "unpdf";
 import { GridFSBucket, ObjectId } from "mongodb";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { createHash } from "node:crypto";
 
 import clientPromise from "../../../../lib/mongodb";
 import { chunkDocumentPages } from "../../../../lib/document-chunker";
@@ -30,6 +31,56 @@ type ExtractedPage = {
   characterCount: number;
 };
 
+type ExistingDocument = {
+  _id: ObjectId;
+  name?: string;
+  extractedText?: string;
+  fileHash?: string;
+  contentHash?: string;
+};
+
+// --------------------------------------------------
+// HASH HELPERS
+// --------------------------------------------------
+
+function createFileHash(buffer: Buffer): string {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+function normalizeExtractedText(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function createContentHash(text: string): string {
+  return createHash("sha256")
+    .update(normalizeExtractedText(text))
+    .digest("hex");
+}
+
+// --------------------------------------------------
+// DUPLICATE RESPONSE
+// --------------------------------------------------
+
+function duplicateResponse(
+  existingDocument: ExistingDocument,
+  duplicateType: "identical_pdf" | "identical_content",
+) {
+  return NextResponse.json(
+    {
+      success: false,
+      duplicate: true,
+      error: "This document has already been uploaded.",
+      message: `A matching document already exists: ${existingDocument.name || "Existing document"}.`,
+      duplicateType,
+      existingDocument: {
+        id: existingDocument._id.toString(),
+        name: existingDocument.name || "Existing document",
+      },
+    },
+    { status: 409 },
+  );
+}
+
 // --------------------------------------------------
 // POST: UPLOAD, EXTRACT AND STORE PDF
 // --------------------------------------------------
@@ -43,6 +94,9 @@ export async function POST(request: Request) {
   let gridFsFileId: ObjectId | null = null;
 
   let documentSaved = false;
+
+  let fileHash: string | null = null;
+  let contentHash: string | null = null;
 
   try {
     // ----------------------------------------------
@@ -116,7 +170,85 @@ export async function POST(request: Request) {
     });
 
     // ----------------------------------------------
-    // 3. EXTRACT PDF TEXT
+    // 3. GENERATE PDF FINGERPRINT
+    // ----------------------------------------------
+
+    fileHash = createFileHash(pdfBuffer);
+
+    console.log("PDF FINGERPRINT GENERATED:", fileHash);
+
+    // ----------------------------------------------
+    // 4. CONNECT TO MONGODB
+    // ----------------------------------------------
+
+    const client = await clientPromise;
+
+    const databaseName = process.env.MONGODB_DATABASE || "pramaansearch";
+
+    database = client.db(databaseName);
+
+    const documentsCollection = database.collection("documents");
+    const chunksCollection = database.collection("chunks");
+
+    // ----------------------------------------------
+    // 5. ENSURE UNIQUE INDEXES
+    // ----------------------------------------------
+
+    await Promise.all([
+      documentsCollection.createIndex(
+        { fileHash: 1 },
+        {
+          unique: true,
+          name: "uniq_documents_fileHash",
+          partialFilterExpression: {
+            fileHash: { $type: "string" },
+          },
+        },
+      ),
+
+      documentsCollection.createIndex(
+        { contentHash: 1 },
+        {
+          unique: true,
+          name: "uniq_documents_contentHash",
+          partialFilterExpression: {
+            contentHash: { $type: "string" },
+          },
+        },
+      ),
+    ]);
+
+    // ----------------------------------------------
+    // 6. CHECK EXACT PDF DUPLICATES
+    // ----------------------------------------------
+
+    const exactDuplicate = await documentsCollection.findOne(
+      { fileHash },
+      {
+        projection: {
+          name: 1,
+          fileHash: 1,
+          contentHash: 1,
+          extractedText: 1,
+        },
+      },
+    );
+
+    if (exactDuplicate) {
+      console.log("DUPLICATE PDF DETECTED:", {
+        uploadedFile: file.name,
+        existingFile: exactDuplicate.name,
+        existingDocumentId: exactDuplicate._id.toString(),
+      });
+
+      return duplicateResponse(
+        exactDuplicate as ExistingDocument,
+        "identical_pdf",
+      );
+    }
+
+    // ----------------------------------------------
+    // 7. EXTRACT PDF TEXT
     // ----------------------------------------------
 
     pdf = await getDocumentProxy(bytes);
@@ -172,7 +304,88 @@ export async function POST(request: Request) {
     }
 
     // ----------------------------------------------
-    // 4. CREATE DOCUMENT CHUNKS
+    // 8. GENERATE CONTENT FINGERPRINT
+    // ----------------------------------------------
+
+    contentHash = createContentHash(extractedText);
+
+    console.log("CONTENT FINGERPRINT GENERATED:", contentHash);
+
+    // ----------------------------------------------
+    // 9. CHECK EXTRACTED CONTENT DUPLICATES
+    // ----------------------------------------------
+
+    const contentDuplicate = await documentsCollection.findOne(
+      {
+        contentHash,
+      },
+      {
+        projection: {
+          name: 1,
+          fileHash: 1,
+          contentHash: 1,
+          extractedText: 1,
+        },
+      },
+    );
+
+    if (contentDuplicate) {
+      console.log("DUPLICATE CONTENT DETECTED:", {
+        uploadedFile: file.name,
+        existingFile: contentDuplicate.name,
+        existingDocumentId: contentDuplicate._id.toString(),
+      });
+
+      return duplicateResponse(
+        contentDuplicate as ExistingDocument,
+        "identical_content",
+      );
+    }
+
+    // ----------------------------------------------
+    // 10. CHECK OLDER DOCUMENTS WITHOUT HASHES
+    // ----------------------------------------------
+
+    const legacyDocuments = await documentsCollection
+      .find(
+        {
+          contentHash: { $exists: false },
+          extractedText: { $type: "string" },
+        },
+        {
+          projection: {
+            name: 1,
+            extractedText: 1,
+            fileHash: 1,
+            contentHash: 1,
+          },
+        },
+      )
+      .toArray();
+
+    const legacyDuplicate = legacyDocuments.find((document) => {
+      return (
+        typeof document.extractedText === "string" &&
+        document.extractedText.trim().length > 0 &&
+        createContentHash(document.extractedText) === contentHash
+      );
+    });
+
+    if (legacyDuplicate) {
+      console.log("LEGACY CONTENT DUPLICATE DETECTED:", {
+        uploadedFile: file.name,
+        existingFile: legacyDuplicate.name,
+        existingDocumentId: legacyDuplicate._id.toString(),
+      });
+
+      return duplicateResponse(
+        legacyDuplicate as ExistingDocument,
+        "identical_content",
+      );
+    }
+
+    // ----------------------------------------------
+    // 11. CREATE DOCUMENT CHUNKS
     // ----------------------------------------------
 
     const chunks = chunkDocumentPages(pages);
@@ -188,7 +401,7 @@ export async function POST(request: Request) {
     }
 
     // ----------------------------------------------
-    // 5. GENERATE GEMINI EMBEDDINGS
+    // 12. GENERATE GEMINI EMBEDDINGS
     // ----------------------------------------------
 
     const generatedEmbeddings = await generateEmbeddings(
@@ -203,24 +416,15 @@ export async function POST(request: Request) {
     }
 
     // ----------------------------------------------
-    // 6. CONNECT TO MONGODB
+    // 13. PREPARE DOCUMENT METADATA
     // ----------------------------------------------
-
-    const client = await clientPromise;
-
-    const databaseName = process.env.MONGODB_DATABASE || "pramaansearch";
-
-    database = client.db(databaseName);
-
-    const documentsCollection = database.collection("documents");
-    const chunksCollection = database.collection("chunks");
 
     documentId = new ObjectId();
 
     const createdAt = new Date();
 
     // ----------------------------------------------
-    // 7. UPLOAD ORIGINAL PDF TO GRIDFS
+    // 14. UPLOAD ORIGINAL PDF TO GRIDFS
     // ----------------------------------------------
 
     const bucket = new GridFSBucket(database, {
@@ -246,7 +450,6 @@ export async function POST(request: Request) {
       gridFsFileId: gridFsFileId.toString(),
     });
 
-    // Stream the complete PDF buffer into GridFS.
     await pipeline(
       Readable.from([pdfBuffer], {
         objectMode: false,
@@ -257,7 +460,7 @@ export async function POST(request: Request) {
     console.log("GRIDFS UPLOAD PIPELINE COMPLETED");
 
     // ----------------------------------------------
-    // 8. VERIFY GRIDFS STORAGE
+    // 15. VERIFY GRIDFS STORAGE
     // ----------------------------------------------
 
     const storedFiles = await bucket
@@ -292,7 +495,7 @@ export async function POST(request: Request) {
     }
 
     // ----------------------------------------------
-    // 9. SAVE DOCUMENT METADATA
+    // 16. SAVE DOCUMENT METADATA
     // ----------------------------------------------
 
     const documentRecord = {
@@ -311,6 +514,9 @@ export async function POST(request: Request) {
       hasExtractableText,
       pages,
 
+      fileHash,
+      contentHash,
+
       createdAt,
 
       gridFsFileId,
@@ -326,7 +532,7 @@ export async function POST(request: Request) {
     documentSaved = true;
 
     // ----------------------------------------------
-    // 10. SAVE SEARCHABLE CHUNKS
+    // 17. SAVE SEARCHABLE CHUNKS
     // ----------------------------------------------
 
     const chunkDocuments = chunks.map((chunk, index) => ({
@@ -349,13 +555,14 @@ export async function POST(request: Request) {
     await chunksCollection.insertMany(chunkDocuments);
 
     // ----------------------------------------------
-    // 11. SUCCESS RESPONSE
+    // 18. SUCCESS RESPONSE
     // ----------------------------------------------
 
     return NextResponse.json(
       {
         success: true,
         databaseSaved: true,
+        duplicate: false,
 
         message: "PDF uploaded and processed successfully.",
 
@@ -380,6 +587,12 @@ export async function POST(request: Request) {
           verifiedSize: storedFile.length,
         },
 
+        duplicateDetection: {
+          enabled: true,
+          fileHash,
+          contentHash,
+        },
+
         embeddings: {
           model: EMBEDDING_MODEL,
           dimensions: EMBEDDING_DIMENSIONS,
@@ -392,7 +605,7 @@ export async function POST(request: Request) {
     console.error("PDF upload and extraction error:", error);
 
     // ----------------------------------------------
-    // 12. CLEANUP AFTER FAILURE
+    // 19. CLEANUP AFTER FAILURE
     // ----------------------------------------------
 
     if (database && documentId) {
@@ -423,6 +636,51 @@ export async function POST(request: Request) {
       }
     }
 
+    // ----------------------------------------------
+    // 20. HANDLE CONCURRENT DUPLICATE UPLOADS
+    // ----------------------------------------------
+
+    const mongoError = error as {
+      code?: number;
+      keyPattern?: Record<string, unknown>;
+    };
+
+    if (mongoError.code === 11000 && database) {
+      try {
+        const duplicateConditions = [
+          ...(fileHash ? [{ fileHash }] : []),
+          ...(contentHash ? [{ contentHash }] : []),
+        ];
+
+        const existingDocument = await database
+          .collection("documents")
+          .findOne({
+            $or: duplicateConditions,
+          });
+
+        if (existingDocument) {
+          console.log("CONCURRENT DUPLICATE UPLOAD BLOCKED:", {
+            existingFile: existingDocument.name,
+            existingDocumentId: existingDocument._id.toString(),
+            keyPattern: mongoError.keyPattern,
+          });
+
+          return duplicateResponse(
+            existingDocument as ExistingDocument,
+            existingDocument.fileHash === fileHash
+              ? "identical_pdf"
+              : "identical_content",
+          );
+        }
+      } catch (duplicateError) {
+        console.error("Concurrent duplicate lookup failed:", duplicateError);
+      }
+    }
+
+    // ----------------------------------------------
+    // 21. GENERAL ERROR RESPONSE
+    // ----------------------------------------------
+
     return NextResponse.json(
       {
         success: false,
@@ -434,7 +692,7 @@ export async function POST(request: Request) {
     );
   } finally {
     // ----------------------------------------------
-    // 13. RELEASE PDF RESOURCES
+    // 22. RELEASE PDF RESOURCES
     // ----------------------------------------------
 
     if (pdf) {

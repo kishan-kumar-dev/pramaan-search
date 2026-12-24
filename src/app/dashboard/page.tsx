@@ -1625,8 +1625,10 @@ export default function DashboardPage() {
                       Each source displays the extracted passage used during
                       retrieval, together with its original document, page and
                       chunk reference. Click a numeric citation in the answer to
-                      jump to its matching evidence card. PDF previews and
-                      source highlighting are the next improvements.
+                      jump to its matching evidence card. Original PDFs stored
+                      in GridFS can be previewed directly at the cited page.
+                      Source highlighting and advanced evidence inspection are
+                      planned improvements.
                     </p>
                   </div>
                 </div>
@@ -1663,8 +1665,9 @@ export default function DashboardPage() {
 
                   <p className="mt-4 text-xs text-slate-500">
                     Extracted passages are displayed alongside source
-                    references. PDF previews, source highlighting, and advanced
-                    evidence inspection are future improvements.
+                    references. Original PDFs stored in GridFS can be previewed
+                    at cited pages. Source highlighting and advanced evidence
+                    inspection are planned improvements.
                   </p>
                 </div>
               </div>

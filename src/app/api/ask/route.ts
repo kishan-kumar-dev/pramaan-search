@@ -17,8 +17,6 @@ const FALLBACK_MODEL_DISPLAY_NAME = "Gemini 4 Hydrogen";
 
 const MAX_GEMINI_RETRIES = 2;
 const MAX_QUESTION_CHUNKS = 8;
-const MAX_OVERVIEW_CHUNKS = 24;
-const MAX_DOCUMENT_COVERAGE_CHUNKS_PER_DOCUMENT = 6;
 const MAX_DATABASE_CHUNKS = 5000;
 
 const MAX_HYBRID_CANDIDATES = 40;
@@ -152,8 +150,6 @@ function isComparisonQuestion(question: string): boolean {
 // --------------------------------------------------
 
 function isResumeSkillsQuestion(question: string): boolean {
-  // A comparison must search across documents.
-  // Do not restrict it to resume chunks.
   if (isComparisonQuestion(question)) {
     return false;
   }
@@ -162,10 +158,171 @@ function isResumeSkillsQuestion(question: string): boolean {
 }
 
 // --------------------------------------------------
+// MULTILINGUAL DOCUMENT SCOPE DETECTION
+// --------------------------------------------------
+
+function getQuestionDocumentScope(
+  question: string,
+  chunks: StoredChunk[],
+): StoredChunk[] {
+  const normalized = normalizeText(question);
+
+  if (isComparisonQuestion(question)) {
+    console.log("Comparison detected: document scoping skipped.");
+    return chunks;
+  }
+
+  const isFrontendTopic =
+    /frontend|front end|\bui\b/.test(normalized) ||
+    /ફ્રન્ટએન્ડ|ફ્રન્ટ એન્ડ|યુઆઈ|યુઆઇ/.test(normalized) ||
+    /फ्रंटएंड|फ्रंट एंड|यूआई|यू आइ/.test(normalized);
+
+  const isFullStackTopic =
+    /full stack|fullstack|web test automation|playwright/.test(normalized) ||
+    /ફુલ સ્ટેક|ફુલસ્ટેક|વેબ ટેસ્ટ ઓટોમેશન|પ્લેરાઇટ/.test(normalized) ||
+    /फुल स्टैक|फुलस्टैक|वेब टेस्ट ऑटोमेशन|प्लेराइट/.test(normalized);
+
+  const isAssignmentRequest =
+    /assignment|task|test|challenge/.test(normalized) ||
+    /અસાઇનમેન્ટ|કાર્ય|ટાસ્ક|ટેસ્ટ|પડકાર/.test(normalized) ||
+    /असाइनमेंट|कार्य|टास्क|परीक्षण|टेस्ट|चुनौती/.test(normalized);
+
+  let requestedScope: "resume" | "frontend" | "fullstack" | null = null;
+
+  if (isResumeQuestion(question)) {
+    requestedScope = "resume";
+  } else if (isFrontendTopic && isAssignmentRequest) {
+    requestedScope = "frontend";
+  } else if (isFullStackTopic && isAssignmentRequest) {
+    requestedScope = "fullstack";
+  }
+
+  if (!requestedScope) {
+    console.log("No explicit document scope detected.");
+    return chunks;
+  }
+
+  const scopedChunks = chunks.filter((chunk) => {
+    const filename = normalizeText(chunk.documentName);
+
+    if (requestedScope === "resume") {
+      return /resume|curriculum vitae|\bcv\b/.test(filename);
+    }
+
+    if (requestedScope === "frontend") {
+      return (
+        filename.includes("frontend test gridfs") ||
+        filename.includes("frontend assignment")
+      );
+    }
+
+    if (requestedScope === "fullstack") {
+      return (
+        filename.includes("full stack developer") ||
+        filename.includes("web test automation")
+      );
+    }
+
+    return false;
+  });
+
+  console.log("Requested document scope:", requestedScope);
+
+  console.log(
+    "Matched document scope:",
+    Array.from(new Set(scopedChunks.map((chunk) => chunk.documentName))),
+  );
+
+  console.log("Scoped chunk count:", scopedChunks.length);
+
+  return scopedChunks;
+}
+
+// --------------------------------------------------
+// GENERAL OVERVIEW INTENT
+// --------------------------------------------------
+
+function isOverviewQuestion(question: string): boolean {
+  const normalized = normalizeText(question);
+
+  const patterns = [
+    // English overview requests
+    /summarize all documents/,
+    /summarize all my documents/,
+    /summarize all my uploaded documents/,
+    /summarize my uploaded documents/,
+    /summary of all documents/,
+    /summary of all my documents/,
+    /summary of all uploaded documents/,
+    /summary of every document/,
+    /summary of every uploaded document/,
+    /overview of all documents/,
+    /overview of all my documents/,
+    /overview of all uploaded documents/,
+    /overview of every document/,
+    /overview of every uploaded document/,
+    /summarize my documents/,
+    /overview of my documents/,
+    /what are my documents about/,
+    /what do my documents contain/,
+    /tell me about all documents/,
+    /give me an overview/,
+    /give me a summary of all/,
+    /give me a summary of every/,
+    /document overview/,
+    /summarize everything/,
+    /all my uploaded documents/,
+    /all uploaded documents/,
+    /all my documents/,
+    /every uploaded document/,
+    /every document/,
+    /all uploaded pdfs/,
+    /all my pdfs/,
+    /every uploaded pdf/,
+    /every pdf/,
+
+    // Hindi overview requests
+    /सभी दस्तावेजों का सारांश/,
+    /सभी दस्तावेजों के बारे में बताओ/,
+    /मेरे सभी दस्तावेज/,
+    /सभी डॉक्यूमेंट का सारांश/,
+    /सभी फाइलों का सारांश/,
+    /सभी अपलोड किए गए दस्तावेज/,
+    /हर दस्तावेज का सारांश/,
+    /हर पीडीएफ का सारांश/,
+
+    // Gujarati overview requests
+    /બધા દસ્તાવેજોનો સારાંશ/,
+    /બધા દસ્તાવેજો વિશે જણાવો/,
+    /મારા બધા દસ્તાવેજો/,
+    /બધી ફાઇલોનો સારાંશ/,
+    /તમામ દસ્તાવેજોનો સારાંશ/,
+    /બધા અપલોડ કરેલા દસ્તાવેજો/,
+    /દરેક દસ્તાવેજનો સારાંશ/,
+    /દરેક પીડીએફનો સારાંશ/,
+  ];
+
+  const matched = patterns.some((pattern) => pattern.test(normalized));
+
+  console.log("Overview intent detection:", {
+    question,
+    normalized,
+    matched,
+  });
+
+  return matched;
+}
+
+// --------------------------------------------------
 // DOCUMENT COVERAGE INTENT
 // --------------------------------------------------
 
 function isDocumentCoverageQuestion(question: string): boolean {
+  // An overview request must not be routed to document coverage.
+  if (isOverviewQuestion(question)) {
+    return false;
+  }
+
   const normalized = normalizeText(question);
 
   const patterns = [
@@ -198,40 +355,6 @@ function isDocumentCoverageQuestion(question: string): boolean {
   ];
 
   return patterns.some((pattern) => pattern.test(normalized));
-}
-
-// --------------------------------------------------
-// GENERAL OVERVIEW INTENT
-// --------------------------------------------------
-
-function isOverviewQuestion(question: string): boolean {
-  const normalized = normalizeText(question);
-
-  const patterns = [
-    "summarize all documents",
-    "summary of all documents",
-    "overview of all documents",
-    "summarize my documents",
-    "overview of my documents",
-    "what are my documents about",
-    "what do my documents contain",
-    "tell me about all documents",
-    "give me an overview",
-    "document overview",
-    "summarize everything",
-    "सभी दस्तावेजों का सारांश",
-    "सभी दस्तावेजों के बारे में बताओ",
-    "मेरे सभी दस्तावेज",
-    "सभी डॉक्यूमेंट का सारांश",
-    "सभी फाइलों का सारांश",
-    "બધા દસ્તાવેજોનો સારાંશ",
-    "બધા દસ્તાવેજો વિશે જણાવો",
-    "મારા બધા દસ્તાવેજો",
-    "બધી ફાઇલોનો સારાંશ",
-    "તમામ દસ્તાવેજોનો સારાંશ",
-  ];
-
-  return patterns.some((term) => normalized.includes(normalizeText(term)));
 }
 
 // --------------------------------------------------
@@ -570,7 +693,7 @@ const STOP_WORDS = new Set([
 ]);
 
 // --------------------------------------------------
-// DEDUPLICATION
+// SAME-DOCUMENT CHUNK DEDUPLICATION
 // --------------------------------------------------
 
 function deduplicateChunks(chunks: StoredChunk[]): StoredChunk[] {
@@ -589,6 +712,165 @@ function deduplicateChunks(chunks: StoredChunk[]): StoredChunk[] {
   }
 
   return Array.from(unique.values());
+}
+
+// --------------------------------------------------
+// CROSS-DOCUMENT EVIDENCE DEDUPLICATION
+// --------------------------------------------------
+
+function getChunkUploadTimestamp(chunk: StoredChunk): number {
+  if (chunk.createdAt) {
+    const timestamp = new Date(chunk.createdAt).getTime();
+
+    if (Number.isFinite(timestamp)) {
+      return timestamp;
+    }
+  }
+
+  const documentId = String(chunk.documentId);
+
+  if (ObjectId.isValid(documentId)) {
+    try {
+      return new ObjectId(documentId).getTimestamp().getTime();
+    } catch {
+      return 0;
+    }
+  }
+
+  return 0;
+}
+
+function deduplicateCrossDocumentChunks(
+  chunks: StoredChunk[],
+  preserveComparisons: boolean,
+): StoredChunk[] {
+  if (preserveComparisons) {
+    console.log(
+      "Cross-document deduplication skipped for comparison question.",
+    );
+
+    return chunks;
+  }
+
+  const unique = new Map<string, StoredChunk>();
+
+  for (const chunk of chunks) {
+    const normalizedContent = normalizeText(chunk.text);
+
+    if (!normalizedContent) continue;
+
+    const existing = unique.get(normalizedContent);
+
+    if (!existing) {
+      unique.set(normalizedContent, chunk);
+      continue;
+    }
+
+    const existingTimestamp = getChunkUploadTimestamp(existing);
+    const currentTimestamp = getChunkUploadTimestamp(chunk);
+
+    if (currentTimestamp > existingTimestamp) {
+      unique.set(normalizedContent, chunk);
+    }
+  }
+
+  const result = Array.from(unique.values());
+
+  console.log("Cross-document evidence deduplication:", {
+    before: chunks.length,
+    after: result.length,
+    removed: chunks.length - result.length,
+  });
+
+  return result;
+}
+
+// --------------------------------------------------
+// EXACT DUPLICATE DOCUMENT DETECTION
+// --------------------------------------------------
+
+function deduplicateIdenticalDocuments(chunks: StoredChunk[]): StoredChunk[] {
+  const documentGroups = new Map<string, StoredChunk[]>();
+
+  for (const chunk of chunks) {
+    const documentId = String(chunk.documentId);
+
+    if (!documentGroups.has(documentId)) {
+      documentGroups.set(documentId, []);
+    }
+
+    documentGroups.get(documentId)!.push(chunk);
+  }
+
+  const fingerprints = new Map<
+    string,
+    {
+      documentId: string;
+      chunks: StoredChunk[];
+      timestamp: number;
+    }
+  >();
+
+  for (const [documentId, documentChunks] of documentGroups.entries()) {
+    const orderedChunks = [...documentChunks].sort((a, b) => {
+      if (a.pageNumber !== b.pageNumber) {
+        return a.pageNumber - b.pageNumber;
+      }
+
+      return a.chunkIndex - b.chunkIndex;
+    });
+
+    const fingerprint = JSON.stringify(
+      orderedChunks.map((chunk) => ({
+        page: chunk.pageNumber,
+        index: chunk.chunkIndex,
+        text: normalizeText(chunk.text),
+      })),
+    );
+
+    const timestamp = Math.max(...orderedChunks.map(getChunkUploadTimestamp));
+
+    const existing = fingerprints.get(fingerprint);
+
+    if (!existing) {
+      fingerprints.set(fingerprint, {
+        documentId,
+        chunks: orderedChunks,
+        timestamp,
+      });
+
+      continue;
+    }
+
+    console.log("Identical documents detected:", {
+      duplicateDocumentId: documentId,
+      retainedDocumentId: existing.documentId,
+      duplicateName: orderedChunks[0]?.documentName,
+      retainedName: existing.chunks[0]?.documentName,
+    });
+
+    if (timestamp > existing.timestamp) {
+      fingerprints.set(fingerprint, {
+        documentId,
+        chunks: orderedChunks,
+        timestamp,
+      });
+    }
+  }
+
+  const result = Array.from(fingerprints.values()).flatMap(
+    (group) => group.chunks,
+  );
+
+  console.log("Document-level duplicate detection:", {
+    before: documentGroups.size,
+    after: fingerprints.size,
+    duplicateDocumentsRemoved: documentGroups.size - fingerprints.size,
+    chunksBefore: chunks.length,
+    chunksAfter: result.length,
+  });
+
+  return result;
 }
 
 // --------------------------------------------------
@@ -718,15 +1000,12 @@ function scoreChunk(
     score += 8;
   }
 
-  // Resume preference applies only to resume-specific questions.
-  // Do not bias cross-document comparison results toward the resume.
   if (
     isResumeQuestion(originalQuestion) &&
-    !isComparisonQuestion(originalQuestion)
+    !isComparisonQuestion(originalQuestion) &&
+    /resume|curriculum vitae|cv/.test(filename)
   ) {
-    if (/resume|curriculum vitae|cv/.test(filename)) {
-      score += 12;
-    }
+    score += 12;
   }
 
   if (isResumeSkillsQuestion(originalQuestion)) {
@@ -837,8 +1116,6 @@ function retrieveHybridQuestionChunks(
 
   let candidateChunks = selectRelevantDocuments(question, chunks);
 
-  // Resume-only filtering applies exclusively to resume skills questions.
-  // Comparisons search across all available documents.
   if (isResumeSkillsQuestion(question)) {
     const resumeChunks = candidateChunks.filter((chunk) =>
       /resume|curriculum vitae|cv/.test(normalizeText(chunk.documentName)),
@@ -856,7 +1133,6 @@ function retrieveHybridQuestionChunks(
 
   const searchTerms = getExpandedSearchTerms(question);
 
-  // 1. Keyword ranking
   const keywordResults = candidateChunks
     .map((chunk) => ({
       chunk,
@@ -866,7 +1142,6 @@ function retrieveHybridQuestionChunks(
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_HYBRID_CANDIDATES);
 
-  // 2. Semantic ranking
   const semanticResults = candidateChunks
     .filter(
       (chunk) =>
@@ -888,7 +1163,6 @@ function retrieveHybridQuestionChunks(
   console.log("Keyword candidates:", keywordResults.length);
   console.log("Semantic candidates:", semanticResults.length);
 
-  // 3. Reciprocal Rank Fusion
   const fusedResults = new Map<
     string,
     {
@@ -935,7 +1209,6 @@ function retrieveHybridQuestionChunks(
     }
   });
 
-  // 4. Final ranking
   const ranked = Array.from(fusedResults.values())
     .sort((a, b) => b.fusedScore - a.fusedScore)
     .slice(0, MAX_QUESTION_CHUNKS)
@@ -946,8 +1219,6 @@ function retrieveHybridQuestionChunks(
 
   console.log("Final hybrid results:", ranked.length);
 
-  // Comparison diagnostics: inspect how many final sources
-  // come from each document.
   if (isComparisonQuestion(question)) {
     const documentDistribution = new Map<string, number>();
 
@@ -978,6 +1249,92 @@ function retrieveHybridQuestionChunks(
 }
 
 // --------------------------------------------------
+// BALANCED COMPARISON RETRIEVAL
+// --------------------------------------------------
+
+function balanceComparisonResults(results: ScoredChunk[]): ScoredChunk[] {
+  if (results.length <= 1) return results;
+
+  const MAX_PER_DOCUMENT = 4;
+
+  const groups = new Map<string, ScoredChunk[]>();
+
+  for (const item of results) {
+    const documentId = String(item.chunk.documentId);
+
+    if (!groups.has(documentId)) {
+      groups.set(documentId, []);
+    }
+
+    groups.get(documentId)!.push(item);
+  }
+
+  if (groups.size <= 1) return results;
+
+  const selected: ScoredChunk[] = [];
+  const selectedKeys = new Set<string>();
+
+  function getKey(item: ScoredChunk): string {
+    return [
+      String(item.chunk.documentId),
+      item.chunk.pageNumber,
+      item.chunk.chunkIndex,
+    ].join("-");
+  }
+
+  const documentGroups = Array.from(groups.values());
+
+  let index = 0;
+
+  while (selected.length < MAX_QUESTION_CHUNKS) {
+    let added = false;
+
+    for (const group of documentGroups) {
+      const item = group[index];
+
+      if (!item) continue;
+
+      const key = getKey(item);
+
+      if (selectedKeys.has(key)) continue;
+
+      const documentId = String(item.chunk.documentId);
+
+      const documentCount = selected.filter(
+        (selectedItem) => String(selectedItem.chunk.documentId) === documentId,
+      ).length;
+
+      if (documentCount >= MAX_PER_DOCUMENT) continue;
+
+      selected.push(item);
+      selectedKeys.add(key);
+      added = true;
+
+      if (selected.length >= MAX_QUESTION_CHUNKS) break;
+    }
+
+    if (!added) break;
+
+    index += 1;
+  }
+
+  selected.sort((a, b) => b.score - a.score);
+
+  console.log(
+    "Balanced comparison results:",
+    Object.fromEntries(
+      Array.from(groups.entries()).map(([documentId]) => [
+        documentId,
+        selected.filter((item) => String(item.chunk.documentId) === documentId)
+          .length,
+      ]),
+    ),
+  );
+
+  return selected;
+}
+
+// --------------------------------------------------
 // DOCUMENT-BY-DOCUMENT RETRIEVAL
 // --------------------------------------------------
 
@@ -997,11 +1354,10 @@ function retrieveDocumentCoverageChunks(
     groups.get(key)!.push(chunk);
   }
 
-  const searchTerms = getExpandedSearchTerms(question);
   const selected: StoredChunk[] = [];
 
-  console.log("Document coverage retrieval enabled.");
-  console.log("Documents to cover:", groups.size);
+  console.log("Complete document coverage retrieval enabled.");
+  console.log("Distinct documents to cover:", groups.size);
 
   for (const [documentId, documentChunks] of groups.entries()) {
     const chronological = [...documentChunks].sort((a, b) => {
@@ -1012,50 +1368,10 @@ function retrieveDocumentCoverageChunks(
       return a.chunkIndex - b.chunkIndex;
     });
 
-    const scored = chronological
-      .map((chunk) => ({
-        chunk,
-        score: scoreChunk(chunk, searchTerms, question),
-      }))
-      .sort((a, b) => b.score - a.score);
-
-    const chosen = scored
-      .slice(0, MAX_DOCUMENT_COVERAGE_CHUNKS_PER_DOCUMENT)
-      .map((item) => item.chunk);
-
-    if (chosen.length === 0 && chronological.length > 0) {
-      chosen.push(chronological[0]);
-    }
-
-    const minimumPerDocument = Math.min(3, chronological.length);
-
-    for (const chunk of chronological) {
-      if (chosen.length >= minimumPerDocument) break;
-
-      const alreadyIncluded = chosen.some(
-        (item) =>
-          String(item.documentId) === String(chunk.documentId) &&
-          item.pageNumber === chunk.pageNumber &&
-          item.chunkIndex === chunk.chunkIndex,
-      );
-
-      if (!alreadyIncluded) {
-        chosen.push(chunk);
-      }
-    }
-
-    chosen.sort((a, b) => {
-      if (a.pageNumber !== b.pageNumber) {
-        return a.pageNumber - b.pageNumber;
-      }
-
-      return a.chunkIndex - b.chunkIndex;
-    });
-
-    selected.push(...chosen);
+    selected.push(...chronological);
 
     console.log(
-      `Coverage: ${documentChunks[0]?.documentName ?? documentId} - ${chosen.length} chunks selected from ${documentChunks.length}`,
+      `Coverage: ${chronological[0]?.documentName ?? documentId} - ${chronological.length} of ${documentChunks.length} chunks included`,
     );
   }
 
@@ -1081,37 +1397,28 @@ function retrieveOverviewChunks(chunks: StoredChunk[]): StoredChunk[] {
     byDocument.get(key)!.push(chunk);
   }
 
-  for (const list of byDocument.values()) {
-    list.sort((a, b) => {
+  const selected: StoredChunk[] = [];
+
+  for (const [documentId, documentChunks] of byDocument.entries()) {
+    const ordered = [...documentChunks].sort((a, b) => {
       if (a.pageNumber !== b.pageNumber) {
         return a.pageNumber - b.pageNumber;
       }
 
       return a.chunkIndex - b.chunkIndex;
     });
+
+    selected.push(...ordered);
+
+    console.log(
+      `Overview coverage: ${ordered[0]?.documentName ?? documentId} - ${ordered.length} chunks included`,
+    );
   }
 
-  const documentLists = Array.from(byDocument.values());
-  const selected: StoredChunk[] = [];
-
-  let index = 0;
-
-  while (selected.length < MAX_OVERVIEW_CHUNKS) {
-    let added = false;
-
-    for (const list of documentLists) {
-      if (list[index]) {
-        selected.push(list[index]);
-        added = true;
-
-        if (selected.length >= MAX_OVERVIEW_CHUNKS) break;
-      }
-    }
-
-    if (!added) break;
-
-    index += 1;
-  }
+  console.log("Complete overview retrieval:", {
+    documents: byDocument.size,
+    chunks: selected.length,
+  });
 
   return selected;
 }
@@ -1215,10 +1522,18 @@ in Gujarati or Hindi.
 - Clearly identify the specific missing information.
 - Do not guess, estimate, or fill gaps using outside knowledge.
 - If the question is fully answered by the evidence, omit this section.
+- Do not repeat supported information in this section.
+- Do not put optional information here merely because it is optional.
 
 LANGUAGE:
 Write all explanatory text in ${language}.
 Keep only the three reliability heading labels above in English.
+For Gujarati, use natural Gujarati rather than literal word-for-word
+translation.
+For Hindi, use natural Hindi rather than literal word-for-word
+translation.
+Preserve technical names such as React, Next.js, JavaScript,
+Playwright, MongoDB, and API in their standard forms.
 Do not add confidence percentages, accuracy scores, or invented
 reliability measurements.
 
@@ -1248,7 +1563,7 @@ function buildQuestionPrompt(
 SPECIAL CROSS-DOCUMENT COMPARISON INSTRUCTIONS:
 
 The user is comparing information across documents.
-Analyze the assignment and resume separately.
+Analyze each relevant document separately.
 
 You MUST distinguish these categories:
 
@@ -1290,7 +1605,17 @@ IMPORTANT DISTINCTIONS:
   assignment when only selected passages were retrieved.
 - If evidence is insufficient, say "Not found in the supplied evidence".
 - Every comparison claim must have appropriate numeric citations.
-- Cite both documents when claiming an overlap.
+- Cite both documents when claiming a direct overlap.
+- Include evidence from each document whenever that document
+  contains relevant retrieved information.
+- Do not conclude that there is no overlap until the relevant
+  technologies in both supplied documents have been examined.
+- Clearly distinguish mandatory technologies from optional
+  or permitted choices.
+- If a document has insufficient retrieved evidence, disclose
+  that limitation rather than making a complete-document claim.
+- Do not invent missing technologies or assume experience
+  from a project title.
 
 PREFERRED OUTPUT FORMAT:
 
@@ -1328,6 +1653,8 @@ If the user asks in English, answer in English.
 IMPORTANT MULTILINGUAL INSTRUCTION:
 The question may be written in Gujarati or Hindi while the source documents
 are written in English. Understand the meaning across languages.
+Do not translate technical product names or programming-language names
+when their standard English names are clearer.
 
 DOCUMENT EVIDENCE:
 ${evidence}
@@ -1358,6 +1685,29 @@ STRICT RULES:
 22. Do not claim information is absent from an entire document when only
     selected passages from that document were supplied. Say it was not found
     in the supplied evidence instead.
+23. Answer the complete question, not just the easiest part of it.
+24. When summarizing an assignment, distinguish clearly between:
+    - Mandatory requirements
+    - Optional or bonus features
+    - Permitted technology choices
+    - Submission and evaluation instructions
+25. Do not omit relevant optional features when the user asks for
+    a complete summary of requirements.
+26. Do not describe optional features as mandatory requirements.
+27. Do not put information under Not found merely because it is
+    optional, outside the main scope, or not essential to the answer.
+28. If relevant information appears in the supplied evidence,
+    include it in the appropriate section and cite it.
+29. If a fact is supported by the evidence, never describe that
+    same fact as missing.
+30. Keep Not found limited to specific information requested
+    by the user that is genuinely absent from the supplied evidence.
+31. Avoid unnecessary statements such as "no other requirements
+    were mentioned" unless the user specifically asks about
+    additional requirements and the supplied evidence supports
+    that conclusion.
+32. For a summary, prioritize completeness and factual accuracy
+    over excessive brevity.
 
 ${comparisonInstructions}
 
@@ -1403,7 +1753,7 @@ RESPONSE LANGUAGE:
 ${language}
 
 DOCUMENT COVERAGE CHECKLIST:
-You MUST create a separate section for every document in this list.
+You MUST create a separate section for every distinct document in this list.
 Do not skip any document.
 
 ${documentChecklist}
@@ -1413,9 +1763,9 @@ ${evidence}
 
 MANDATORY INSTRUCTIONS:
 
-1. Create one clearly labeled section for EVERY document in the coverage checklist.
+1. Create one clearly labeled section for EVERY distinct document in the coverage checklist.
 2. Use the exact document filename in each document heading.
-3. Do not combine two documents into one section.
+3. Do not combine different documents into one section.
 4. Do not silently omit a document, even if its evidence does not contain a direct answer.
 5. Use only the evidence supplied for that document.
 6. Do not use evidence from one document to make claims about another document.
@@ -1426,10 +1776,10 @@ MANDATORY INSTRUCTIONS:
    education, or projects only when those details appear in its evidence.
 10. If a document's supplied evidence does not contain the requested information,
     identify that information under Not found.
-11. Do not claim that information is absent from the complete document when only
-    selected excerpts are supplied. Say it was not found in the supplied evidence.
-12. If only excerpts are available, clearly state that the section is based on
-    retrieved excerpts, not a complete review of every page.
+11. The supplied evidence contains all available extracted chunks selected
+    for each distinct document. Review all supplied chunks before summarizing.
+12. Do not claim that every original PDF page was successfully extracted.
+    If extraction completeness cannot be established, disclose that limitation.
 13. Cite every factual claim using the exact numeric source format [1], [2], [3].
 14. Only cite source numbers shown in the supplied evidence.
 15. Put citations immediately after the supported statement.
@@ -1440,6 +1790,13 @@ MANDATORY INSTRUCTIONS:
 20. Do not create an AI interpretation unless the evidence supports it.
 21. Finish with a short overall summary of the collection.
 22. Answer in ${language}.
+23. Include relevant optional features separately from mandatory requirements.
+24. Do not place supported facts under Not found.
+25. Avoid unnecessary negative statements about information outside the question.
+26. If two uploaded files contain identical extracted content, summarize the
+    retained copy once. Do not imply that the duplicate file was deleted.
+27. Do not claim two documents are identical unless their complete stored
+    extracted chunk sequences match.
 
 ${buildReliabilityInstructions(language)}
 
@@ -1482,10 +1839,26 @@ function buildOverviewPrompt(
   const language = getAnswerLanguage(question);
   const evidence = formatEvidence(sources);
 
-  return `
-You are PramaanSearch, a multilingual document intelligence assistant.
+  const documentGroups = new Map<string, RetrievedSource[]>();
 
-The user wants an overview of uploaded documents.
+  for (const source of sources) {
+    if (!documentGroups.has(source.documentName)) {
+      documentGroups.set(source.documentName, []);
+    }
+
+    documentGroups.get(source.documentName)!.push(source);
+  }
+
+  const documentChecklist = Array.from(documentGroups.entries())
+    .map(([name, documentSources], index) => {
+      return `${index + 1}. ${name} (${documentSources.length} evidence chunks)`;
+    })
+    .join("\n");
+
+  return `
+You are PramaanSearch, an evidence-based multilingual document intelligence assistant.
+
+The user wants a comprehensive but readable summary of ALL uploaded documents.
 
 USER REQUEST:
 ${question}
@@ -1493,57 +1866,221 @@ ${question}
 RESPONSE LANGUAGE:
 ${language}
 
+DOCUMENT COVERAGE REQUIREMENT:
+
+The uploaded collection contains the following distinct documents:
+
+${documentChecklist}
+
+You MUST summarize every document in this checklist separately.
+
 DOCUMENT EVIDENCE:
 ${evidence}
 
-INSTRUCTIONS:
+==================================================
+1. DOCUMENT-BY-DOCUMENT SUMMARY
+==================================================
 
-1. Summarize each distinct document separately.
-2. Identify its subject and purpose from its actual supplied content.
-3. Mention important topics, facts, skills, requirements, findings, or figures
-   only when supported by the evidence.
-4. Cite claims using the exact numeric format [1], [2], [3].
-5. Never use [SOURCE 1] or any other citation format.
-6. Only cite source numbers provided in the evidence.
-7. Do not assume document contents from filenames alone.
-8. Do not invent missing details.
-9. If only some parts of a document are represented, say the overview is
-   based on retrieved excerpts.
-10. Mention when the available evidence is insufficient.
-11. Use concise bullet points and clear document headings.
-12. Answer in ${language}.
-13. Do not mix evidence from different documents.
-14. Do not present an inference as a directly stated fact.
-15. Do not create an interpretation unless the evidence supports it.
-
-${buildReliabilityInstructions(language)}
-
-FORMAT:
-
-Start with:
+Begin with:
 
 ### Evidence-supported
 
-Then summarize each document separately using its filename as a subsection
-heading.
+For EVERY document, create a separate subsection using its exact filename:
+
+#### Exact document filename.pdf
+
+For each document, provide:
+
+- **Main subject:** What the document is about.
+- **Purpose:** Why the document exists or what it is intended to accomplish.
+- **Important contents:** Its most important information, organized into useful categories.
+- **Important figures or conditions:** Include relevant amounts, dates, limits, durations, and technical details when supported by evidence.
+
+Do not force these labels when a document does not contain the relevant information.
+
+SUMMARY LENGTH:
+
+- Short documents: approximately 2–4 useful bullet points.
+- Medium documents: approximately 4–6 useful bullet points.
+- Long or complex documents: approximately 6–10 useful bullet points.
+- Prioritize important information over repeating every minor detail.
+- Do not omit important facts merely to keep the answer short.
+- Avoid repeating the same information in multiple bullets.
+
+DOCUMENT-SPECIFIC ORGANIZATION:
+
+For technical assignments:
+- Objective and problem to solve.
+- Mandatory requirements.
+- Optional or bonus features.
+- Permitted technology choices.
+- Deliverables and submission instructions.
+- Evaluation criteria, when available.
+
+For resumes:
+- Professional profile.
+- Work experience.
+- Technical skills explicitly listed.
+- Projects.
+- Education and qualifications.
+- Languages, when available.
+
+For contracts and agreements:
+- Parties and purpose.
+- Responsibilities and obligations.
+- Payment terms and fees.
+- Intellectual property provisions.
+- Important restrictions and conditions.
+- Termination, liability, dispute resolution, and governing law when available.
+
+For hackathon or research documents:
+- Objective and problem statement.
+- Proposed approach or workflow.
+- Required implementation.
+- Evaluation methodology.
+- Deliverables.
+- Important limitations and rules.
+- Results or findings, if documented.
+
+For other documents:
+- Identify their actual subject.
+- Organize the important contents according to the document itself.
+- Do not force an unrelated category onto the document.
+
+==================================================
+2. EVIDENCE AND ACCURACY RULES
+==================================================
+
+1. Use ONLY the supplied document evidence.
+2. Review all supplied chunks before writing the summaries.
+3. Cover every distinct filename in the checklist.
+4. Never silently skip a document.
+5. Never merge separate documents into one summary.
+6. Never infer document contents from a filename alone.
+7. Every factual bullet must have an immediate numeric citation.
+8. Use only the exact citation numbers supplied in the evidence.
+9. Cite multiple sources when multiple passages support a statement.
+10. Do not invent facts, names, amounts, dates, technologies, or requirements.
+11. Do not use outside knowledge.
+12. Clearly distinguish mandatory requirements from optional features.
+13. Clearly distinguish permitted technology choices from required technologies.
+14. Do not claim that an optional feature is mandatory.
+15. Do not claim that the candidate has experience with a technology unless the resume evidence establishes it.
+16. Do not confuse a document's instructions with actual implementation results.
+17. Do not claim that all original PDF pages were extracted unless the evidence establishes that.
+18. If only available extracted text is represented, disclose that the summary is based on the available extracted content.
+19. Do not claim two documents are identical unless their complete stored extracted chunk sequences match.
+20. Do not imply that any document was deleted or modified.
+
+==================================================
+3. AI INTERPRETATION
+==================================================
 
 Add:
 
 ### AI interpretation
 
-only when a useful interpretation can reasonably be drawn from the evidence.
+ONLY when the supplied evidence supports a useful interpretation.
+
+This section may briefly explain:
+- Connections between different documents.
+- Common technical themes.
+- Relationships between assignments and the resume.
+- Patterns in the uploaded collection.
+
+IMPORTANT:
+- Label interpretations clearly.
+- Cite the documents supporting each interpretation.
+- Do not present an interpretation as a directly stated fact.
+- Do not infer personal characteristics or professional abilities beyond the evidence.
+- Do not invent relationships between unrelated documents.
+
+Omit this section when no useful interpretation is justified.
+
+==================================================
+4. NOT FOUND
+==================================================
 
 Add:
 
 ### Not found
 
-when the user requests information that cannot be established from the
-supplied passages.
+ONLY when relevant requested information genuinely cannot be established from the supplied evidence.
 
-Finish with a short overall summary of the uploaded collection.
+Rules:
+- Identify the specific missing information.
+- Do not repeat facts already supported by the evidence.
+- Do not classify optional information as missing simply because it is optional.
+- Do not claim that information is absent from an entire document when only selected passages are available.
+- If extraction completeness is uncertain, state that limitation.
 
-Return the answer directly. Do not repeat the question.
+Omit this section when it is unnecessary.
+
+==================================================
+5. OVERALL COLLECTION SUMMARY
+==================================================
+
+After the individual document summaries, finish with:
+
+### Overall summary
+
+Provide a concise overview of the uploaded collection.
+
+Explain:
+- The main types of documents represented.
+- The major topics covered.
+- Important relationships between documents, if supported.
+- What kinds of questions the collection can help answer.
+
+Do not invent a total number of documents.
+Do not treat evidence chunks as separate documents.
+Do not make unsupported conclusions about the user.
+
+==================================================
+6. LANGUAGE AND FORMATTING
+==================================================
+
+- Write all explanatory text in ${language}.
+- Keep these reliability headings exactly in English:
+  - Evidence-supported
+  - AI interpretation
+  - Not found
+  - Overall summary
+- Use natural Gujarati or Hindi when appropriate.
+- Preserve standard technical names such as React, Next.js, TypeScript, MongoDB, Playwright, and API.
+- Use Markdown headings and concise bullet points.
+- Avoid unnecessarily long paragraphs.
+- Avoid repeating the same fact in the individual summaries and overall summary.
+- Keep citations immediately after the factual statements they support.
+
+Return the completed document collection summary directly.
+Do not repeat the user's question.
 `;
+}
+
+// --------------------------------------------------
+// CITATION VALIDATION
+// --------------------------------------------------
+
+function validateAnswerCitations(answer: string, sourceCount: number): string {
+  return answer.replace(
+    /\[(\d+(?:\s*,\s*\d+)*)\]/g,
+    (_match, citationGroup: string) => {
+      const validNumbers = citationGroup
+        .split(",")
+        .map((value: string) => Number(value.trim()))
+        .filter(
+          (number: number) =>
+            Number.isInteger(number) && number >= 1 && number <= sourceCount,
+        );
+
+      if (validNumbers.length === 0) {
+        return "";
+      }
+
+      return `[${Array.from(new Set(validNumbers)).join(", ")}]`;
+    },
+  );
 }
 
 // --------------------------------------------------
@@ -1762,6 +2299,7 @@ export async function POST(request: Request) {
     console.log("Skills question:", isSkillsQuestion(question));
     console.log("Comparison question:", isComparisonQuestion(question));
     console.log("Resume skills question:", isResumeSkillsQuestion(question));
+    console.log("Overview question:", isOverviewQuestion(question));
     console.log(
       "Document coverage question:",
       isDocumentCoverageQuestion(question),
@@ -1807,15 +2345,62 @@ export async function POST(request: Request) {
     console.log("Documents available:", documentNames);
 
     // ----------------------------------------------
+    // GENERAL OVERVIEW REQUEST
+    // ----------------------------------------------
+
+    // Check overview before document coverage so a general
+    // summary request cannot be routed to the wrong retrieval path.
+
+    if (isOverviewQuestion(question)) {
+      console.log("Overview request detected.");
+
+      const overviewReadyChunks = deduplicateIdenticalDocuments(uniqueChunks);
+
+      const overviewChunks = retrieveOverviewChunks(overviewReadyChunks);
+      const sources = createOverviewSources(overviewChunks);
+
+      if (sources.length === 0) {
+        return NextResponse.json({
+          success: true,
+          question,
+          answer: buildNoEvidenceAnswer(question),
+          sources: [],
+          sourceCount: 0,
+          retrievalStatus: "no_matching_evidence",
+          searchQuery: question,
+          searchIntent: "document_overview",
+          model: null,
+        });
+      }
+
+      const prompt = buildOverviewPrompt(question, sources);
+      const result = await generateAnswer(prompt);
+
+      return NextResponse.json({
+        success: true,
+        question,
+        answer: validateAnswerCitations(result.answer, sources.length),
+        sources,
+        sourceCount: sources.length,
+        retrievalStatus: "overview_generated",
+        searchQuery: question,
+        searchIntent: "document_overview",
+        model: result.model,
+      });
+    }
+
+    // ----------------------------------------------
     // DOCUMENT-BY-DOCUMENT COVERAGE REQUEST
     // ----------------------------------------------
 
     if (isDocumentCoverageQuestion(question)) {
       console.log("Document coverage request detected.");
 
+      const coverageReadyChunks = deduplicateIdenticalDocuments(uniqueChunks);
+
       const coverageChunks = retrieveDocumentCoverageChunks(
         question,
-        uniqueChunks,
+        coverageReadyChunks,
       );
 
       const sources = createOverviewSources(coverageChunks);
@@ -1847,7 +2432,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         question,
-        answer: result.answer,
+        answer: validateAnswerCitations(result.answer, sources.length),
         sources,
         sourceCount: sources.length,
         retrievalStatus: "coverage_generated",
@@ -1858,47 +2443,7 @@ export async function POST(request: Request) {
     }
 
     // ----------------------------------------------
-    // GENERAL OVERVIEW REQUEST
-    // ----------------------------------------------
-
-    if (isOverviewQuestion(question)) {
-      console.log("Overview request detected.");
-
-      const overviewChunks = retrieveOverviewChunks(uniqueChunks);
-      const sources = createOverviewSources(overviewChunks);
-
-      if (sources.length === 0) {
-        return NextResponse.json({
-          success: true,
-          question,
-          answer: buildNoEvidenceAnswer(question),
-          sources: [],
-          sourceCount: 0,
-          retrievalStatus: "no_matching_evidence",
-          searchQuery: question,
-          searchIntent: "document_overview",
-          model: null,
-        });
-      }
-
-      const prompt = buildOverviewPrompt(question, sources);
-      const result = await generateAnswer(prompt);
-
-      return NextResponse.json({
-        success: true,
-        question,
-        answer: result.answer,
-        sources,
-        sourceCount: sources.length,
-        retrievalStatus: "overview_generated",
-        searchQuery: question,
-        searchIntent: "document_overview",
-        model: result.model,
-      });
-    }
-
-    // ----------------------------------------------
-    // NORMAL QUESTION RETRIEVAL — HYBRID SEARCH
+    // NORMAL QUESTION RETRIEVAL — DOCUMENT SCOPING
     // ----------------------------------------------
 
     const searchTerms = getExpandedSearchTerms(question);
@@ -1906,7 +2451,35 @@ export async function POST(request: Request) {
 
     console.log("Expanded search terms:", searchQuery);
 
-    const hasStoredEmbeddings = uniqueChunks.some(
+    const scopedQuestionChunks = getQuestionDocumentScope(
+      question,
+      uniqueChunks,
+    );
+
+    console.log(
+      "Chunks available after document scoping:",
+      scopedQuestionChunks.length,
+    );
+
+    // ----------------------------------------------
+    // CROSS-DOCUMENT EVIDENCE DEDUPLICATION
+    // ----------------------------------------------
+
+    const retrievalChunks = deduplicateCrossDocumentChunks(
+      scopedQuestionChunks,
+      isComparisonQuestion(question),
+    );
+
+    console.log(
+      "Chunks available after cross-document deduplication:",
+      retrievalChunks.length,
+    );
+
+    // ----------------------------------------------
+    // CHECK STORED EMBEDDINGS
+    // ----------------------------------------------
+
+    const hasStoredEmbeddings = retrievalChunks.some(
       (chunk) =>
         Array.isArray(chunk.embedding) &&
         chunk.embedding.length === EMBEDDING_DIMENSIONS,
@@ -1944,9 +2517,17 @@ export async function POST(request: Request) {
       console.log("No stored embeddings available. Using keyword search.");
     }
 
-    const retrievedChunks = queryEmbedding
-      ? retrieveHybridQuestionChunks(question, uniqueChunks, queryEmbedding)
-      : retrieveQuestionChunks(question, uniqueChunks);
+    // ----------------------------------------------
+    // HYBRID OR KEYWORD RETRIEVAL
+    // ----------------------------------------------
+
+    let retrievedChunks = queryEmbedding
+      ? retrieveHybridQuestionChunks(question, retrievalChunks, queryEmbedding)
+      : retrieveQuestionChunks(question, retrievalChunks);
+
+    if (isComparisonQuestion(question)) {
+      retrievedChunks = balanceComparisonResults(retrievedChunks);
+    }
 
     console.log("Retrieved relevant chunks:", retrievedChunks.length);
 
@@ -1988,7 +2569,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       question,
-      answer: result.answer,
+      answer: validateAnswerCitations(result.answer, sources.length),
       sources,
       sourceCount: sources.length,
       retrievalStatus: "matches_found",
