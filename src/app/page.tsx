@@ -1,12 +1,12 @@
-
+import Link from "next/link";
 import CurrentYear from "./CurrentYear";
 
 const features = [
   {
     number: "01",
-    title: "Understand every document",
+    title: "Understand your documents",
     description:
-      "Go beyond plain text. Extract information from scanned PDFs, tables, charts, and complex document layouts.",
+      "Extract text from PDF documents, organize content into searchable passages, and retrieve relevant information.",
     icon: "◫",
   },
   {
@@ -20,7 +20,7 @@ const features = [
     number: "03",
     title: "Answers backed by evidence",
     description:
-      "Every answer points to its source document and page. When evidence is missing, PramaanSearch says so.",
+      "Explore supporting document passages and page references. When evidence is missing, PramaanSearch says so.",
     icon: "✓",
   },
 ];
@@ -30,19 +30,19 @@ const workflow = [
     number: "01",
     title: "Upload documents",
     description:
-      "Add your PDFs, reports, scanned files, and research documents.",
+      "Upload your PDF documents and manage them in your personal workspace.",
   },
   {
     number: "02",
-    title: "AI reads and understands",
+    title: "AI reads and retrieves",
     description:
-      "Extract text, tables, charts, and meaningful page-level information.",
+      "Extract document text, create searchable chunks, and retrieve relevant evidence using AI-powered search.",
   },
   {
     number: "03",
     title: "Ask and discover",
     description:
-      "Search across documents and receive multilingual, evidence-backed answers.",
+      "Ask questions in English, Hindi, or Gujarati and receive answers with supporting evidence.",
   },
 ];
 
@@ -151,7 +151,7 @@ export default function Home() {
       {/* Navigation */}
       <header className="relative z-10 border-b border-white/[0.07]">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5 lg:px-10">
-          <a href="#" className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/20">
               <SparkleIcon />
             </div>
@@ -165,7 +165,7 @@ export default function Home() {
                 DOCUMENT INTELLIGENCE
               </span>
             </div>
-          </a>
+          </Link>
 
           <div className="hidden items-center gap-9 text-sm text-slate-400 md:flex">
             <a href="#features" className="transition hover:text-white">
@@ -181,12 +181,12 @@ export default function Home() {
             </a>
           </div>
 
-          <a
-            href="#workflow"
+          <Link
+            href="/dashboard"
             className="flex items-center gap-2 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-4 py-2.5 text-sm font-medium text-indigo-200 transition hover:bg-indigo-500/20"
           >
             Get started <ArrowIcon />
-          </a>
+          </Link>
         </nav>
       </header>
 
@@ -201,32 +201,29 @@ export default function Home() {
           <h1 className="max-w-2xl text-5xl font-bold leading-[1.12] tracking-tight sm:text-6xl lg:text-[68px]">
             Your documents.
             <br />
-
             <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-purple-400 bg-clip-text text-transparent">
               Understood.
             </span>
-
             <br />
             Your answers.
             <br />
-
             <span className="text-slate-300">Verified.</span>
           </h1>
 
           <p className="mt-7 max-w-xl text-base leading-8 text-slate-400 sm:text-lg">
             Stop searching through pages. Start discovering answers.
-            PramaanSearch transforms complex documents into searchable,
-            multilingual knowledge—with evidence you can trust.
+            PramaanSearch transforms PDF documents into searchable, multilingual
+            knowledge—with evidence you can verify.
           </p>
 
           <div className="mt-9 flex flex-wrap gap-4">
-            <a
-              href="#workflow"
+            <Link
+              href="/dashboard"
               className="group flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-6 py-4 text-sm font-semibold shadow-xl shadow-indigo-600/20 transition hover:-translate-y-1 hover:shadow-indigo-500/30"
             >
-              Explore how it works
+              Open PramaanSearch
               <ArrowIcon />
-            </a>
+            </Link>
 
             <a
               href="#features"
@@ -263,10 +260,7 @@ export default function Home() {
                 </div>
 
                 <div>
-                  <p className="text-sm font-semibold">
-                    AI Research Assistant
-                  </p>
-
+                  <p className="text-sm font-semibold">AI Research Assistant</p>
                   <p className="mt-1 text-[11px] text-slate-500">
                     PramaanSearch workspace
                   </p>
@@ -286,17 +280,14 @@ export default function Home() {
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-slate-200">
-                    Annual_Report_2026.pdf
+                    Example_Document.pdf
                   </p>
-
                   <p className="mt-1 text-[10px] text-slate-500">
-                    Example document · 42 pages
+                    Illustrative document preview
                   </p>
                 </div>
 
-                <span className="text-[10px] text-emerald-400">
-                  Ready
-                </span>
+                <span className="text-[10px] text-emerald-400">PDF</span>
               </div>
 
               <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-400">
@@ -306,7 +297,7 @@ export default function Home() {
 
               <div className="rounded-xl border border-indigo-400/20 bg-indigo-500/[0.06] p-4">
                 <p className="text-sm leading-6 text-slate-200">
-                  What was the company&apos;s revenue growth this year?
+                  What information is available in my uploaded documents?
                 </p>
 
                 <div className="mt-4 flex justify-end">
@@ -323,13 +314,14 @@ export default function Home() {
 
               <div className="rounded-xl border border-white/[0.08] bg-[#151C2E] p-5">
                 <p className="text-sm leading-7 text-slate-300">
-                  According to the uploaded report, the company&apos;s revenue
-                  increased during the reporting period.
+                  PramaanSearch retrieves relevant information from your
+                  uploaded documents and presents answers with supporting
+                  evidence.
                 </p>
 
                 <p className="mt-2 text-xs leading-6 text-slate-400">
-                  This is illustrative demo content. Actual answers will be
-                  generated from uploaded document evidence.
+                  Illustrative preview. Actual answers are generated from
+                  uploaded document evidence.
                 </p>
 
                 <div className="mt-5 border-t border-white/[0.08] pt-4">
@@ -344,11 +336,10 @@ export default function Home() {
 
                     <div className="flex-1">
                       <p className="text-xs font-medium text-slate-200">
-                        Annual_Report_2026.pdf
+                        Uploaded PDF
                       </p>
-
                       <p className="mt-1 text-[10px] text-emerald-300">
-                        Example source · Page 12
+                        Supporting source and page reference
                       </p>
                     </div>
 
@@ -365,10 +356,7 @@ export default function Home() {
           </div>
 
           <div className="absolute -bottom-6 -left-5 hidden rounded-xl border border-white/10 bg-[#171D30] px-4 py-3 shadow-xl sm:block">
-            <p className="text-[10px] text-slate-500">
-              SUPPORTED LANGUAGES
-            </p>
-
+            <p className="text-[10px] text-slate-500">SUPPORTED LANGUAGES</p>
             <p className="mt-1 text-sm font-semibold text-slate-200">
               ગુજરાતી · हिंदी · English
             </p>
@@ -383,7 +371,6 @@ export default function Home() {
             <p className="text-sm font-semibold text-slate-200">
               Multilingual understanding
             </p>
-
             <p className="mt-1 text-xs text-slate-500">
               Ask questions in Indian languages
             </p>
@@ -393,7 +380,6 @@ export default function Home() {
             <p className="text-sm font-semibold text-slate-200">
               Document-grounded answers
             </p>
-
             <p className="mt-1 text-xs text-slate-500">
               Discover the evidence behind answers
             </p>
@@ -403,7 +389,6 @@ export default function Home() {
             <p className="text-sm font-semibold text-slate-200">
               Transparent retrieval
             </p>
-
             <p className="mt-1 text-xs text-slate-500">
               Find the right source and page
             </p>
@@ -457,10 +442,6 @@ export default function Home() {
               <p className="mt-4 text-sm leading-7 text-slate-400">
                 {feature.description}
               </p>
-
-              <div className="mt-7 flex items-center gap-2 text-xs font-medium text-indigo-300 opacity-0 transition group-hover:opacity-100">
-                Explore capability <ArrowIcon />
-              </div>
             </article>
           ))}
         </div>
@@ -483,8 +464,8 @@ export default function Home() {
             </h2>
 
             <p className="mt-5 text-sm leading-7 text-slate-400">
-              Three simple steps to turn disconnected documents into
-              searchable, useful knowledge.
+              Three simple steps to turn disconnected documents into searchable,
+              useful knowledge.
             </p>
           </div>
 
@@ -511,6 +492,16 @@ export default function Home() {
               </div>
             ))}
           </div>
+
+          <div className="mt-12 text-center">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-6 py-4 text-sm font-semibold shadow-xl shadow-indigo-600/20 transition hover:-translate-y-1"
+            >
+              Upload and explore your documents
+              <ArrowIcon />
+            </Link>
+          </div>
         </div>
       </section>
 
@@ -529,9 +520,7 @@ export default function Home() {
 
             <h2 className="mx-auto mt-7 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
               Your knowledge deserves
-              <span className="block text-indigo-300">
-                better discovery.
-              </span>
+              <span className="block text-indigo-300">better discovery.</span>
             </h2>
 
             <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-400">
@@ -539,12 +528,12 @@ export default function Home() {
               understand more, and trust the evidence.
             </p>
 
-            <a
-              href="#features"
+            <Link
+              href="/dashboard"
               className="mt-9 inline-flex items-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-semibold text-[#11152A] transition hover:-translate-y-1 hover:bg-indigo-50"
             >
-              Explore PramaanSearch <ArrowIcon />
-            </a>
+              Open PramaanSearch <ArrowIcon />
+            </Link>
           </div>
         </div>
       </section>
