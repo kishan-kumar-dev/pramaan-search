@@ -175,13 +175,19 @@ export default function Home() {
             </div>
           </Link>
 
-          <div className="hidden items-center gap-6 text-sm text-slate-400 lg:flex xl:gap-9">
+          <div className="hidden items-center gap-5 text-sm text-slate-400 lg:flex xl:gap-7">
             <a href="#features" className="transition hover:text-white">
               Features
             </a>
+
             <a href="#workflow" className="transition hover:text-white">
               How it works
             </a>
+
+            <Link href="/search" className="transition hover:text-indigo-300">
+              Evidence Search
+            </Link>
+
             <a href="#about" className="transition hover:text-white">
               About
             </a>
@@ -237,6 +243,14 @@ export default function Home() {
             >
               Discover features
             </a>
+
+            <Link
+              href="/search"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-5 py-3.5 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/20 sm:w-auto sm:px-6 sm:py-4"
+            >
+              <SearchIcon />
+              Explore Evidence Search
+            </Link>
           </div>
 
           <div className="mt-9 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/[0.08] pt-6 text-xs text-slate-400 sm:mt-12 sm:gap-x-7 sm:pt-7">
@@ -483,13 +497,21 @@ export default function Home() {
             ))}
           </div>
 
-          <div className="mt-10 text-center sm:mt-12">
+          <div className="mt-10 flex flex-col items-center justify-center gap-3 text-center sm:mt-12 sm:flex-row">
             <Link
               href="/dashboard"
               className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 py-4 text-sm font-semibold shadow-xl shadow-indigo-600/20 transition hover:-translate-y-1 sm:w-auto sm:px-6"
             >
               Upload and explore your documents
               <ArrowIcon />
+            </Link>
+
+            <Link
+              href="/search"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-400/30 bg-indigo-500/10 px-5 py-4 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-500/20 sm:w-auto sm:px-6"
+            >
+              <SearchIcon />
+              Explore Evidence Search
             </Link>
           </div>
         </div>
@@ -518,12 +540,22 @@ export default function Home() {
               understand more, and trust the evidence.
             </p>
 
-            <Link
-              href="/dashboard"
-              className="mt-8 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-semibold text-[#11152A] transition hover:-translate-y-1 hover:bg-indigo-50 sm:mt-9 sm:w-auto"
-            >
-              Open PramaanSearch <ArrowIcon />
-            </Link>
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:mt-9 sm:flex-row">
+              <Link
+                href="/dashboard"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-semibold text-[#11152A] transition hover:-translate-y-1 hover:bg-indigo-50 sm:w-auto"
+              >
+                Open PramaanSearch <ArrowIcon />
+              </Link>
+
+              <Link
+                href="/search"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-indigo-300/30 bg-indigo-400/10 px-6 py-4 text-sm font-semibold text-indigo-200 transition hover:bg-indigo-400/20 sm:w-auto"
+              >
+                <SearchIcon />
+                Evidence Search
+              </Link>
+            </div>
           </div>
         </div>
       </section>
@@ -548,6 +580,18 @@ export default function Home() {
           <p className="max-w-md text-xs leading-6 text-slate-500">
             Built for multilingual, evidence-based document intelligence.
           </p>
+
+          <div className="flex items-center gap-4 text-xs text-slate-500">
+            <Link href="/search" className="transition hover:text-indigo-300">
+              Evidence Search
+            </Link>
+            <Link
+              href="/dashboard"
+              className="transition hover:text-indigo-300"
+            >
+              Dashboard
+            </Link>
+          </div>
 
           <p className="whitespace-nowrap text-xs text-slate-600">
             © <CurrentYear /> PramaanSearch
