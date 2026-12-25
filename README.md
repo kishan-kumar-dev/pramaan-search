@@ -1,23 +1,26 @@
-
 # PramaanSearch
 ### Multilingual AI-Powered Document Intelligence & Evidence Retrieval
 
-PramaanSearch is an AI-powered document intelligence platform that helps users upload PDF documents, ask questions in natural language, retrieve relevant information, and verify AI-generated answers using supporting evidence from the original documents.
+PramaanSearch is an AI-powered document intelligence platform that enables users to upload PDF documents, ask questions in natural language, discover relevant information, and verify AI-generated answers using evidence from original documents.
 
-Instead of simply generating answers, PramaanSearch focuses on evidence-backed retrieval, source citations, and document transparency.
+The platform combines document processing, semantic search, keyword retrieval, multilingual question answering, and source citations to make information stored in documents easier to discover and verify.
+
+Unlike traditional search systems, PramaanSearch focuses not only on finding relevant information but also on showing users where that information comes from.
 
 ---
 
 ## 1. Problem Statement
 
-Large collections of PDF documents contain valuable information, but finding specific answers manually is time-consuming.
+Large collections of PDF documents contain valuable information, but finding specific answers manually can be time-consuming and difficult.
 
 Traditional keyword-based search systems often struggle with:
+
 - Understanding natural-language questions.
-- Retrieving information based on meaning rather than exact keywords.
+- Finding information based on meaning rather than exact keywords.
 - Supporting multilingual queries.
+- Retrieving relevant passages from large documents.
 - Connecting generated answers to their original sources.
-- Distinguishing between available evidence and missing information.
+- Distinguishing available evidence from information that cannot be found.
 
 PramaanSearch addresses these challenges through semantic search, hybrid retrieval, multilingual AI question answering, and evidence-based responses.
 
@@ -26,157 +29,186 @@ PramaanSearch addresses these challenges through semantic search, hybrid retriev
 ## 2. Key Features
 
 ### Document Management
+
 - Upload PDF documents.
-- Extract text from PDF files.
-- Process documents page by page.
-- Split extracted content into smaller searchable chunks.
-- Store document metadata and extracted content in MongoDB.
+- Validate uploaded PDF files.
+- Extract text page by page.
+- Divide extracted content into searchable chunks.
+- Generate embeddings for document passages.
+- Store document metadata and searchable content in MongoDB.
 - Store original PDF files using MongoDB GridFS.
-- View uploaded documents in the dashboard.
+- View uploaded documents through the dashboard.
+- Detect duplicate document uploads.
 
 ### AI-Powered Document Search
-- Natural-language document search.
+
+- Search using natural-language queries.
 - Semantic search using Gemini embeddings.
-- Keyword-based document retrieval.
+- Keyword-based retrieval.
 - Hybrid retrieval combining semantic and keyword search.
-- Reciprocal Rank Fusion (RRF) for combining retrieval results.
+- Reciprocal Rank Fusion (RRF) for combining retrieval rankings.
+- Display relevant passages with source document information.
 
 ### Multilingual AI Assistant
-Supports questions in:
+
+Users can ask questions in:
+
 - English
 - Hindi
 - Gujarati
 
-Users can ask questions about uploaded documents and receive answers based on retrieved document evidence.
+The AI assistant uses retrieved document evidence to generate contextual answers.
 
 ### Evidence-Based Answers
 
-PramaanSearch uses three answer reliability indicators:
+PramaanSearch distinguishes between three types of information:
 
 Evidence-supported
+
 Information directly supported by retrieved document passages.
 
 AI interpretation
-An evidence-grounded interpretation or conclusion, clearly distinguished from directly stated facts.
+
+An interpretation or conclusion derived from available evidence. It is distinguished from information explicitly stated in the document.
 
 Not found
+
 Information that cannot be established from the available document evidence.
 
 ### Evidence Explorer
-- View supporting document passages.
+
+- View retrieved document passages.
 - Identify source document names.
 - See page numbers and chunk information.
-- Inspect retrieved evidence associated with answers.
-- Navigate from answer citations to supporting sources.
+- Inspect evidence associated with generated answers.
+- Follow citations to their supporting document pages.
 
 ### PDF Viewer
+
 - Open original uploaded PDF documents.
 - View PDFs inside the application.
-- Open PDFs in a separate browser tab.
-- Navigate to the page associated with a citation.
+- Open documents in a separate browser tab.
+- Navigate to pages associated with citations.
 
 ---
 
 ## 3. Technology Stack
 
 ### Frontend
+
 - Next.js 16
 - React
 - TypeScript
 - Tailwind CSS
 
 ### Backend
+
 - Next.js App Router
 - Next.js API Routes
 - Node.js
 
 ### Database and Storage
+
 - MongoDB Atlas
 - MongoDB GridFS
 
 ### Artificial Intelligence
+
 - Google Gemini API
 - Gemini embedding model: `gemini-embedding-001`
 - 768-dimensional document embeddings
-- Semantic retrieval using cosine similarity
+- Gemini-powered question answering
 
 ### PDF Processing
+
 - `unpdf` for PDF text extraction
 - Page-level text processing
 - Custom document chunking
 
 ### Search and Retrieval
+
 - Keyword-based retrieval
-- Semantic vector retrieval
+- Semantic retrieval
+- Cosine similarity
 - Hybrid retrieval
 - Reciprocal Rank Fusion (RRF)
+
+### Document Understanding Integration
+
+- BharatGen Patram 1.5 integration endpoint
+- External inference service communication
+- Automatic fallback to the working PDF extraction pipeline when Patram inference is unavailable
+
+Current integration status: The Patram API forwarding and health-check routes are implemented. Actual Patram model inference depends on an available, authenticated inference service with the model loaded. When inference is unavailable, the application can use its `unpdf` and Gemini-based processing pipeline instead.
 
 ---
 
 ## 4. System Architecture
 
-The application follows a document ingestion and retrieval workflow.
+PramaanSearch follows a document ingestion and evidence retrieval architecture.
 
-### Document Ingestion
+### Document Ingestion Workflow
 
-1. User uploads a PDF document.
-2. Backend validates the uploaded PDF.
-3. PDF text is extracted page by page.
-4. Extracted content is divided into smaller chunks.
-5. Gemini generates embeddings for document chunks.
+1. A user uploads a PDF document.
+2. The backend validates the file.
+3. The PDF extraction pipeline extracts text page by page.
+4. Extracted content is divided into smaller searchable chunks.
+5. Gemini generates embeddings for the document chunks.
 6. Document metadata and chunks are stored in MongoDB.
-7. Original PDF files are stored in MongoDB GridFS.
+7. The original PDF is stored in MongoDB GridFS.
+8. The document becomes available for search and question answering.
 
-### Question Answering
+### Question Answering Workflow
 
-1. User enters a natural-language question.
+1. A user enters a natural-language question.
 2. The question is converted into a semantic embedding.
-3. Keyword retrieval identifies relevant document chunks.
-4. Semantic retrieval identifies meaning-related chunks.
-5. Reciprocal Rank Fusion combines the retrieval results.
+3. Keyword retrieval identifies passages containing relevant terms.
+4. Semantic retrieval identifies passages with related meanings.
+5. Reciprocal Rank Fusion combines the retrieval rankings.
 6. Relevant evidence is passed to the AI answering workflow.
-7. Gemini generates an answer grounded in retrieved evidence.
-8. The application displays the answer with supporting citations.
-9. Users can inspect the evidence and open the original PDF at the cited page.
+7. Gemini generates an answer based on the retrieved evidence.
+8. The application displays the answer and supporting citations.
+9. Users can inspect the evidence and open the original PDF.
 
-### Architecture Flow
+### Architecture Diagram
 
 ```text
-              USER
-                |
-                v
-       Next.js Application
-                |
-       +--------+---------+
-       |                  |
-       v                  v
-  PDF Upload         AI Assistant
-       |                  |
-       v                  v
-  PDF Extraction    Question Embedding
-       |                  |
-       v                  v
-  Text Chunking     Hybrid Retrieval
-       |             /          \
-       v            v            v
-  Gemini         Keyword      Semantic
-  Embeddings     Search        Search
-       |             \          /
-       v              \        /
-    MongoDB              RRF
-       |                  |
-       v                  v
-   GridFS             Gemini AI
- Original PDF             |
-                          v
-                   Evidence-Based
-                       Answer
-                          |
-                          v
-                  Citations & Sources
-                          |
-                          v
-                    PDF Viewer
+                    USER
+                      |
+                      v
+              Next.js Application
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+        PDF Upload        AI Assistant
+             |                 |
+             v                 v
+       PDF Validation    User Question
+             |                 |
+             v                 v
+      Document Extraction  Question Embedding
+             |                 |
+             v                 v
+        Text Chunking     Hybrid Retrieval
+             |              /       \
+             v             v         v
+      Gemini Embeddings  Keyword   Semantic
+             |           Search     Search
+             v              \       /
+          MongoDB              RRF
+             |                  |
+             v                  v
+           GridFS            Gemini AI
+       Original PDFs            |
+                                v
+                       Evidence-Based Answer
+                                |
+                                v
+                        Citations & Sources
+                                |
+                                v
+                           PDF Viewer
 ```
 
 ---
@@ -193,21 +225,30 @@ pramaan-search/
 │   ├── app/
 │   │   ├── api/
 │   │   │   ├── admin/
-│   │   │   │   └── backfill-embeddings/
+│   │   │   │   ├── backfill-embeddings/
+│   │   │   │   ├── duplicate-audit/
+│   │   │   │   └── duplicate-cleanup/
 │   │   │   │
 │   │   │   ├── ask/
+│   │   │   │   └── route.ts
 │   │   │   │
 │   │   │   ├── db-test/
+│   │   │   │   └── route.ts
 │   │   │   │
 │   │   │   ├── documents/
 │   │   │   │   ├── [id]/
 │   │   │   │   │   ├── file/
 │   │   │   │   │   └── route.ts
 │   │   │   │   │
-│   │   │   │   ├── extract/
+│   │   │   ├── extract/
 │   │   │   │   └── route.ts
 │   │   │   │
+│   │   │   ├── patram/
+│   │   │   │   ├── extract/
+│   │   │   │   └── health/
+│   │   │   │
 │   │   │   └── search/
+│   │   │       └── route.ts
 │   │   │
 │   │   ├── dashboard/
 │   │   ├── search/
@@ -241,10 +282,10 @@ Install the following:
 ### Step 1: Clone the Repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
+git clone https://github.com/kishan-kumar-dev/pramaan-search.git
 ```
 
-Navigate into the project:
+Navigate into the project directory:
 
 ```bash
 cd pramaan-search
@@ -260,7 +301,7 @@ npm install
 
 Create a `.env.local` file in the project root.
 
-Add the following variables:
+Add the following configuration:
 
 ```env
 MONGODB_URI=your_mongodb_connection_string
@@ -268,9 +309,18 @@ MONGODB_DATABASE=pramaansearch
 GEMINI_API_KEY=your_gemini_api_key
 ```
 
+Optional Patram integration settings:
+
+```env
+PATRAM_API_URL=your_patram_inference_service_url
+PATRAM_API_SECRET=your_patram_api_secret
+```
+
 Replace the placeholder values with your own credentials.
 
-Important: Never commit `.env.local` or expose API keys and database credentials publicly.
+The Patram variables are only required when configuring an external Patram inference service.
+
+Security notice: Never commit `.env.local`, API keys, database credentials, or service secrets to GitHub.
 
 ### Step 4: Start the Development Server
 
@@ -284,21 +334,19 @@ Open the application:
 http://localhost:3000
 ```
 
-### Step 5: Production Build
-
-Run TypeScript validation:
+### Step 5: Run TypeScript Validation
 
 ```bash
 npx tsc --noEmit
 ```
 
-Create an optimized production build:
+### Step 6: Create a Production Build
 
 ```bash
 npm run build
 ```
 
-Start the production server:
+### Step 7: Start the Production Server
 
 ```bash
 npm run start
@@ -306,46 +354,49 @@ npm run start
 
 ---
 
-## 7. Environment Configuration
+## 7. Environment Variables
 
-| Variable | Description |
-|---|---|
-| `MONGODB_URI` | MongoDB Atlas connection string |
-| `MONGODB_DATABASE` | MongoDB database name |
-| `GEMINI_API_KEY` | Google Gemini API key |
+| Variable | Required | Description |
+|---|---|---|
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string |
+| `MONGODB_DATABASE` | Yes | MongoDB database name |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key |
+| `PATRAM_API_URL` | Optional | External Patram inference service URL |
+| `PATRAM_API_SECRET` | Optional | Authentication secret for the Patram service |
 
-Keep all credentials private.
+Keep all credentials private and configure them securely in production environments.
 
 ---
 
 ## 8. Database Design
 
-PramaanSearch uses MongoDB for document metadata and extracted document content.
+PramaanSearch uses MongoDB to manage document metadata, extracted content, and searchable passages.
 
 ### Documents Collection
 
 Stores information about uploaded documents, including:
 
-- Document ID
-- Original filename
-- File size
-- Page count
-- Extracted text information
-- Upload timestamp
-- GridFS file reference
-- Storage status
+- Document ID.
+- Original filename.
+- File size.
+- Page count.
+- Extracted text information.
+- Upload timestamp.
+- File hash and content hash.
+- GridFS file reference.
+- Embedding and processing metadata.
 
 ### Chunks Collection
 
 Stores searchable document passages, including:
 
-- Document ID
-- Page number
-- Chunk index
-- Extracted text
-- Embedding vector
-- Embedding model information
-- Embedding dimensions
+- Document ID.
+- Page number.
+- Chunk index.
+- Extracted text.
+- Embedding vector.
+- Embedding model information.
+- Embedding dimensions.
 
 ### GridFS Storage
 
@@ -355,7 +406,7 @@ Original PDF files are stored in a GridFS bucket named:
 pdfFiles
 ```
 
-This allows the application to retrieve original PDF documents independently of extracted text and chunks.
+GridFS allows the application to retrieve original PDF documents independently of extracted text and searchable chunks.
 
 ---
 
@@ -364,7 +415,7 @@ This allows the application to retrieve original PDF documents independently of 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/documents` | Retrieve uploaded document information |
-| POST | `/api/documents/extract` | Upload, extract, chunk and process PDFs |
+| POST | `/api/documents/extract` | Upload and process PDF documents |
 | GET | `/api/documents/[id]` | Retrieve document information |
 | DELETE | `/api/documents/[id]` | Delete a document |
 | GET | `/api/documents/[id]/file` | Retrieve the original PDF |
@@ -372,87 +423,120 @@ This allows the application to retrieve original PDF documents independently of 
 | GET | `/api/search` | Search document content |
 | GET | `/api/db-test` | Test database connectivity |
 | POST | `/api/admin/backfill-embeddings` | Generate embeddings for existing chunks |
+| GET | `/api/admin/duplicate-audit` | Audit duplicate document records |
+| POST | `/api/admin/duplicate-cleanup` | Run duplicate cleanup |
+| GET | `/api/patram/health` | Check Patram service connectivity |
+| POST | `/api/patram/extract` | Forward PDF extraction requests to Patram |
+
+Administrative endpoints should be protected appropriately before public production deployment.
 
 ---
 
 ## 10. Search Methodology
 
-PramaanSearch combines traditional keyword retrieval with semantic retrieval.
+PramaanSearch combines traditional keyword retrieval with semantic retrieval to identify relevant document passages.
 
 ### Keyword Retrieval
 
-Identifies document passages using question-related keywords and matching terms.
+Finds passages using query-related terms and keyword matching.
 
 ### Semantic Retrieval
 
 Uses Gemini embeddings to identify passages with similar meanings, even when the wording differs.
 
+### Embeddings
+
+Document passages and user questions are represented as numerical vectors using:
+
+```text
+gemini-embedding-001
+```
+
+The configured embedding dimension is:
+
+```text
+768
+```
+
 ### Cosine Similarity
 
-Measures the similarity between the question embedding and document chunk embeddings.
+Cosine similarity measures the relationship between question and document embedding vectors.
+
+### Hybrid Retrieval
+
+The application combines keyword and semantic retrieval to improve evidence discovery.
 
 ### Reciprocal Rank Fusion
 
-Combines the rankings from keyword and semantic retrieval.
+RRF combines the rankings produced by different retrieval methods, helping relevant passages achieve stronger overall rankings.
 
-The application uses Reciprocal Rank Fusion to improve the ranking of relevant document passages before generating an answer.
-
-This hybrid approach helps retrieve information using both exact terms and contextual meaning.
+The resulting evidence is used by the AI answering workflow.
 
 ---
 
-## 11. Current Limitations and Future Improvements
+## 11. Patram Integration
+
+PramaanSearch includes an integration layer for BharatGen Patram 1.5, intended to support document understanding through an external inference service.
+
+The integration includes:
+
+- A Patram extraction API route.
+- Request validation.
+- Service authentication.
+- PDF forwarding.
+- Service health checks.
+- Handling of unavailable inference services.
+
+### Current Status
+
+The Patram forwarding and health-check functionality is implemented. Actual model inference requires a running inference service with Patram loaded and ready.
+
+When Patram inference is unavailable, the application uses its working PDF processing fallback based on `unpdf`, Gemini embeddings, and MongoDB storage.
+
+This distinction is important: API connectivity does not by itself mean that Patram model inference is operational.
+
+---
+
+## 12. Current Limitations and Future Improvements
 
 The following improvements are planned:
 
 - OCR support for scanned and image-only PDFs.
-- Highlighting exact cited text inside original PDFs.
 - Improved retrieval relevance and ranking.
-- Advanced evidence inspection.
+- Highlighting exact cited text inside original PDFs.
+- More advanced evidence inspection.
 - Improved document lifecycle and storage cleanup.
 - Authentication and document ownership management.
-- Additional document formats and processing capabilities.
+- Additional document formats.
+- Improved multilingual document understanding.
+- Production-ready Patram inference deployment.
 
 These are planned enhancements and should not be considered implemented features.
 
 ---
 
-## 12. Security Considerations
+## 13. Security Considerations
 
-- API keys should be stored in environment variables.
-- Database credentials should never be committed to GitHub.
-- Uploaded files are validated before processing.
-- File size and page-count limits are applied.
-- Production deployment should include authentication, authorization, upload protections and appropriate API access controls.
+- Store API keys and database credentials in environment variables.
+- Never commit `.env.local` to version control.
+- Validate uploaded files before processing.
+- Apply file size and page-count limits.
+- Protect administrative endpoints.
+- Implement authentication and authorization before multi-user production deployment.
+- Apply appropriate API rate limits and upload protections.
+- Secure external inference service communication.
 
-Note: The current project is a hackathon prototype. Production deployment requires additional security and access-control measures.
-
----
-
-## 13. Hackathon Project Goals
-
-PramaanSearch aims to demonstrate how AI can transform static documents into searchable, accessible and verifiable knowledge.
-
-The project focuses on:
-
-- Intelligent document understanding.
-- Multilingual information retrieval.
-- Semantic search.
-- Evidence-grounded AI responses.
-- Transparent source citations.
-- Easy verification using original documents.
+Note: PramaanSearch is currently a development-stage application. Additional authentication, authorization, monitoring, and security controls are required before handling sensitive documents in a production environment.
 
 ---
 
 ## 14. Conclusion
 
-PramaanSearch brings together document processing, semantic retrieval, multilingual AI and evidence-based question answering into one platform.
+PramaanSearch combines document processing, semantic retrieval, multilingual AI, and evidence-based question answering into a single platform.
 
-By connecting AI-generated answers to their supporting document passages and original PDF pages, it aims to make document intelligence more transparent, useful and trustworthy.
-
----
+By connecting AI-generated answers to supporting document passages and original PDF pages, PramaanSearch aims to make document intelligence more transparent, accessible, and verifiable.
 
 Project: PramaanSearch  
 Category: AI / Document Intelligence  
-Core Technologies: Next.js, TypeScript, MongoDB, Google Gemini  
-Status: Hackathon prototype – ongoing development
+Core Technologies: Next.js, React, TypeScript, MongoDB, Google Gemini
+Status: Ongoing development

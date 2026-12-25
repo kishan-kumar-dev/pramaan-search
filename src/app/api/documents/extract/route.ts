@@ -442,10 +442,8 @@ export async function POST(request: Request) {
     });
 
     gridFsFileId = uploadStream.id as ObjectId;
-
     console.log("GRIDFS UPLOAD DIAGNOSTICS:", {
       originalFileSize: file.size,
-      bytesLength: bytes.length,
       bufferLength: pdfBuffer.length,
       gridFsFileId: gridFsFileId.toString(),
     });

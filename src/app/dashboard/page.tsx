@@ -445,7 +445,6 @@ export default function DashboardPage() {
     }
 
     const errors: string[] = [];
-
     const existingNames = new Set(documents.map((document) => document.name));
 
     setIsProcessing(true);
@@ -474,32 +473,94 @@ export default function DashboardPage() {
           continue;
         }
 
-        setNotice(`Extracting and saving ${file.name}...`);
-
         try {
           const formData = new FormData();
           formData.append("file", file);
 
-          const response = await fetch("/api/documents/extract", {
-            method: "POST",
-            body: formData,
-          });
+          let savedSuccessfully = false;
+          let fallbackReason = "Patram is unavailable.";
 
-          const result = await response.json();
+          // ----------------------------------------
+          // 1. ATTEMPT PATRAM
+          // ----------------------------------------
 
-          if (!response.ok || !result.success || !result.databaseSaved) {
-            throw new Error(
-              result.error ?? "PDF extraction or database saving failed.",
-            );
+          setNotice(`Checking Patram availability for ${file.name}...`);
+
+          try {
+            const patramResponse = await fetch("/api/patram/extract", {
+              method: "POST",
+              body: formData,
+            });
+
+            const patramResult = await patramResponse.json();
+
+            // HTTP success alone is insufficient.
+            // The document must also be saved in MongoDB.
+            if (
+              patramResponse.ok &&
+              patramResult.success === true &&
+              patramResult.databaseSaved === true
+            ) {
+              savedSuccessfully = true;
+            } else {
+              fallbackReason =
+                patramResult.message ??
+                patramResult.result?.detail ??
+                patramResult.result?.message ??
+                `Patram returned HTTP ${patramResponse.status}.`;
+            }
+          } catch (error) {
+            fallbackReason =
+              error instanceof Error
+                ? error.message
+                : "Could not connect to Patram.";
           }
 
-          existingNames.add(file.name);
+          // ----------------------------------------
+          // 2. FALL BACK TO EXISTING EXTRACTION
+          // ----------------------------------------
 
-          setNotice(
-            `${file.name}: Saved successfully. Refreshing document library...`,
-          );
+          if (!savedSuccessfully) {
+            console.warn(`Patram fallback for ${file.name}:`, fallbackReason);
 
-          await loadDocuments();
+            setNotice(
+              `Patram unavailable. Using unpdf + Gemini for ${file.name}...`,
+            );
+
+            const fallbackForm = new FormData();
+            fallbackForm.append("file", file);
+
+            const fallbackResponse = await fetch("/api/documents/extract", {
+              method: "POST",
+              body: fallbackForm,
+            });
+
+            const fallbackResult = await fallbackResponse.json();
+
+            if (
+              !fallbackResponse.ok ||
+              !fallbackResult.success ||
+              !fallbackResult.databaseSaved
+            ) {
+              throw new Error(
+                fallbackResult.error ??
+                  "PDF extraction or database saving failed.",
+              );
+            }
+
+            savedSuccessfully = true;
+
+            setNotice(
+              `${file.name}: Successfully processed using unpdf + Gemini.`,
+            );
+          } else {
+            setNotice(`${file.name}: Successfully processed using Patram.`);
+          }
+
+          if (savedSuccessfully) {
+            existingNames.add(file.name);
+            await loadDocuments();
+          }
         } catch (error) {
           const message =
             error instanceof Error

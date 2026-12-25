@@ -39,6 +39,12 @@ type StoredChunk = {
   pageNumber: number;
   chunkIndex: number;
   text: string;
+
+  // Patram structured metadata
+  section?: string;
+  recordNumber?: number | string;
+  contentType?: string;
+
   characterCount?: number;
   createdAt?: Date;
   embedding?: number[];
@@ -59,6 +65,11 @@ type RetrievedSource = {
   chunkIndex: number;
   text: string;
   score: number;
+
+  // Patram structured metadata
+  section?: string;
+  recordNumber?: number | string;
+  contentType?: string;
 };
 
 type ModelConfig = {
@@ -246,7 +257,6 @@ function isOverviewQuestion(question: string): boolean {
   const normalized = normalizeText(question);
 
   const patterns = [
-    // English overview requests
     /summarize all documents/,
     /summarize all my documents/,
     /summarize all my uploaded documents/,
@@ -280,8 +290,6 @@ function isOverviewQuestion(question: string): boolean {
     /all my pdfs/,
     /every uploaded pdf/,
     /every pdf/,
-
-    // Hindi overview requests
     /सभी दस्तावेजों का सारांश/,
     /सभी दस्तावेजों के बारे में बताओ/,
     /मेरे सभी दस्तावेज/,
@@ -290,8 +298,6 @@ function isOverviewQuestion(question: string): boolean {
     /सभी अपलोड किए गए दस्तावेज/,
     /हर दस्तावेज का सारांश/,
     /हर पीडीएफ का सारांश/,
-
-    // Gujarati overview requests
     /બધા દસ્તાવેજોનો સારાંશ/,
     /બધા દસ્તાવેજો વિશે જણાવો/,
     /મારા બધા દસ્તાવેજો/,
@@ -318,7 +324,6 @@ function isOverviewQuestion(question: string): boolean {
 // --------------------------------------------------
 
 function isDocumentCoverageQuestion(question: string): boolean {
-  // An overview request must not be routed to document coverage.
   if (isOverviewQuestion(question)) {
     return false;
   }
@@ -740,6 +745,7 @@ function getChunkUploadTimestamp(chunk: StoredChunk): number {
   return 0;
 }
 
+
 function deduplicateCrossDocumentChunks(
   chunks: StoredChunk[],
   preserveComparisons: boolean,
@@ -766,12 +772,24 @@ function deduplicateCrossDocumentChunks(
       continue;
     }
 
+    // Keep the newer chunk as the primary record.
     const existingTimestamp = getChunkUploadTimestamp(existing);
     const currentTimestamp = getChunkUploadTimestamp(chunk);
 
-    if (currentTimestamp > existingTimestamp) {
-      unique.set(normalizedContent, chunk);
-    }
+    const primary =
+      currentTimestamp > existingTimestamp ? chunk : existing;
+
+    const secondary =
+      primary === chunk ? existing : chunk;
+
+    // Preserve useful Patram metadata from either copy.
+    unique.set(normalizedContent, {
+      ...primary,
+      section: primary.section ?? secondary.section,
+      recordNumber:
+        primary.recordNumber ?? secondary.recordNumber,
+      contentType: primary.contentType ?? secondary.contentType,
+    });
   }
 
   const result = Array.from(unique.values());
@@ -784,6 +802,7 @@ function deduplicateCrossDocumentChunks(
 
   return result;
 }
+
 
 // --------------------------------------------------
 // EXACT DUPLICATE DOCUMENT DETECTION
@@ -1451,6 +1470,11 @@ function createSources(chunks: ScoredChunk[]): RetrievedSource[] {
     chunkIndex: item.chunk.chunkIndex,
     text: maskSensitiveInformation(item.chunk.text),
     score: Number(item.score.toFixed(2)),
+
+    // Preserve Patram structured metadata
+    section: item.chunk.section,
+    recordNumber: item.chunk.recordNumber,
+    contentType: item.chunk.contentType,
   }));
 }
 
@@ -1463,6 +1487,11 @@ function createOverviewSources(chunks: StoredChunk[]): RetrievedSource[] {
     chunkIndex: chunk.chunkIndex,
     text: maskSensitiveInformation(chunk.text),
     score: 0,
+
+    // Preserve Patram structured metadata
+    section: chunk.section,
+    recordNumber: chunk.recordNumber,
+    contentType: chunk.contentType,
   }));
 }
 
@@ -1472,15 +1501,28 @@ function createOverviewSources(chunks: StoredChunk[]): RetrievedSource[] {
 
 function formatEvidence(sources: RetrievedSource[]): string {
   return sources
-    .map(
-      (source, index) => `
+    .map((source, index) => {
+      const metadata = [
+        `Document: ${source.documentName}`,
+        `Page: ${source.pageNumber}`,
+        `Chunk: ${source.chunkIndex}`,
+        source.section ? `Section: ${source.section}` : null,
+        source.recordNumber !== undefined
+          ? `Record Number: ${source.recordNumber}`
+          : null,
+        source.contentType ? `Content Type: ${source.contentType}` : null,
+      ]
+        .filter((value): value is string => value !== null)
+        .join("\n");
+
+      return `
 [${index + 1}]
-Document: ${source.documentName}
-Page: ${source.pageNumber}
+${metadata}
+
 Evidence:
 ${source.text}
-`,
-    )
+`;
+    })
     .join("\n");
 }
 
@@ -2347,9 +2389,6 @@ export async function POST(request: Request) {
     // ----------------------------------------------
     // GENERAL OVERVIEW REQUEST
     // ----------------------------------------------
-
-    // Check overview before document coverage so a general
-    // summary request cannot be routed to the wrong retrieval path.
 
     if (isOverviewQuestion(question)) {
       console.log("Overview request detected.");
